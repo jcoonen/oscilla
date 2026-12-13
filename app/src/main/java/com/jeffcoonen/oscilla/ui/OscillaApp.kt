@@ -82,7 +82,6 @@ private enum class OscillaTab(
 private enum class RootRoute {
     MAIN_TABS,
     MEASURE,
-    TICK_RATE_LAB,
     SETTINGS
 }
 
@@ -100,9 +99,7 @@ fun OscillaRoot(
     var detailOpenedFromGraph by rememberSaveable { mutableStateOf(false) }
     var measureWatchId by rememberSaveable { mutableStateOf<String?>(null) }
     var measureOpenedFromDetail by rememberSaveable { mutableStateOf(false) }
-    var tickRateWatchId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastMeasureWatchId by rememberSaveable { mutableStateOf<String?>(null) }
-    var lastTickRateWatchId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAddWatchDialog by remember { mutableStateOf(false) }
 
@@ -110,7 +107,7 @@ fun OscillaRoot(
     val graphListState = rememberLazyListState()
 
     BackHandler(
-        enabled = !showSettings && measureWatchId == null && tickRateWatchId == null && detailWatchId == null && selectedTab != OscillaTab.WATCHES
+        enabled = !showSettings && measureWatchId == null && detailWatchId == null && selectedTab != OscillaTab.WATCHES
     ) {
         detailOpenedFromGraph = false
         selectedTab = OscillaTab.WATCHES
@@ -134,16 +131,11 @@ fun OscillaRoot(
     val watches = (watchesState as? UiState.Success)?.data.orEmpty()
     val nextColor = WatchSeriesPalette[watches.size % WatchSeriesPalette.size]
     val activeMeasureWatchId = measureWatchId
-    val activeTickRateWatchId = tickRateWatchId
     if (activeMeasureWatchId != null) {
         lastMeasureWatchId = activeMeasureWatchId
     }
-    if (activeTickRateWatchId != null) {
-        lastTickRateWatchId = activeTickRateWatchId
-    }
     val rootRoute = when {
         showSettings -> RootRoute.SETTINGS
-        activeTickRateWatchId != null -> RootRoute.TICK_RATE_LAB
         activeMeasureWatchId != null -> RootRoute.MEASURE
         else -> RootRoute.MAIN_TABS
     }
@@ -348,17 +340,6 @@ fun OscillaRoot(
                                 onBack = { showSettings = false }
                             )
 
-                            RootRoute.TICK_RATE_LAB -> {
-                                val targetWatchId = activeTickRateWatchId ?: lastTickRateWatchId
-                                if (targetWatchId != null) {
-                                    TickRateLabScreen(
-                                        viewModel = viewModel,
-                                        watchId = targetWatchId,
-                                        onBack = { tickRateWatchId = null }
-                                    )
-                                }
-                            }
-
                             RootRoute.MEASURE -> {
                                 val targetWatchId = activeMeasureWatchId ?: lastMeasureWatchId
                                 MeasureScreen(
@@ -442,10 +423,6 @@ fun OscillaRoot(
                                                 detailWatchId = null
                                                 measureWatchId = firstWatch.id
                                             }
-                                        },
-                                        onOpenTickRateLabClick = { watchId ->
-                                            detailWatchId = watchId
-                                            tickRateWatchId = watchId
                                         }
                                     )
                                 }

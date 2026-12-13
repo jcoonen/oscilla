@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -165,7 +164,6 @@ fun WatchesScreen(
     onSelectWatch: ((String?) -> Unit)? = null,
     onMeasureFromDetailClick: ((String) -> Unit)? = null,
     onMeasureAllClick: (() -> Unit)? = null,
-    onOpenTickRateLabClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val watchesState by viewModel.watchesState.collectAsStateWithLifecycle()
@@ -279,9 +277,6 @@ fun WatchesScreen(
                                 updateSelectedWatchId(null)
                                 onMeasureWatchClick(shownWatch.id)
                             }
-                        },
-                        onOpenTickRateLab = onOpenTickRateLabClick?.let { callback ->
-                            { callback(shownWatch.id) }
                         }
                     )
                 }
@@ -999,8 +994,7 @@ private fun WatchDetailScreen(
     cacheVersion: Int,
     onBack: () -> Unit,
     onEdit: () -> Unit,
-    onMeasureNow: () -> Unit,
-    onOpenTickRateLab: (() -> Unit)? = null
+    onMeasureNow: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
@@ -1449,69 +1443,6 @@ private fun WatchDetailScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                    }
-                }
-            }
-
-            if (onOpenTickRateLab != null) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onOpenTickRateLab)
-                            .testTag("detail_tick_rate_lab_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.GraphicEq,
-                                contentDescription = null,
-                                tint = OscillaTheme.colors.bezelBlue,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "Tick Rate Lab",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = OscillaTheme.colors.signalAmber.copy(alpha = 0.16f),
-                                        border = BorderStroke(1.dp, OscillaTheme.colors.signalAmber.copy(alpha = 0.45f))
-                                    ) {
-                                        Text(
-                                            text = "EXPERIMENTAL",
-                                            fontFamily = MonoFontFamily,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 0.6.sp,
-                                            color = OscillaTheme.colors.signalAmber,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Measure live tick interval & compare against drift history",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
                     }
                 }

@@ -11,7 +11,6 @@ Point your phone's camera at any digital watch and Oscilla automatically locks o
 - **Macro Lens & Anti-Glare Torch**: Automatically discovers close-focus physical lenses via Camera2 `OutputConfiguration.setPhysicalCameraId`, pairs `CONTROL_ZOOM_RATIO` with `CONTROL_AF_MODE_MACRO`, and offers tunable torch brightness (`FLASH_STRENGTH_LEVEL`) to minimize crystal glare.
 - **Atomic Reference Clock**: Syncs over UDP SNTP (`time.google.com`, `time.cloudflare.com`, `time.nist.gov`, `pool.ntp.org`) with HTTPS `Date` header fallback and RTT midpoint compensation, displaying a live sub-second sweep bar at the top of your Watch Vault for setting watches accurately.
 - **Watch Vault, Second Equivalence & Drift Charts**: Tracks multiple watches with photos, time-since-last-measurement freshness indicators, watch reset baseline epoch tracking, OLS daily/monthly drift rates, second-equivalence ratios (`1 watch second = X true seconds`), interactive multi-watch charts, high-resolution PNG graph export/sharing, CSV export/import, and Android Auto Backup / Device-to-Device Transfer restore.
-- **Tick Rate Lab (Experimental)**: Continuously tracks consecutive tick crossings over extended runs to fit live tick period, ppm, and 95% confidence margins alongside your watch's historical drift data.
 
 ## Privacy & Support
 

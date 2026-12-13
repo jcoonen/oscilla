@@ -100,8 +100,7 @@ class Camera2WatchController(
     private val context: Context,
     private val onTelemetry: (OpticalLiveTelemetry) -> Unit,
     private val onAutomaticCapture: (AutomaticTickCapture) -> Unit,
-    private val onError: (String) -> Unit,
-    private val onTickRateUpdate: ((TickRateSnapshot) -> Unit)? = null
+    private val onError: (String) -> Unit
 ) {
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private val ocrEngine = WatchDigitOcrEngine()
@@ -274,13 +273,9 @@ class Camera2WatchController(
         }
     }
 
-    // Sub-pixel aligner + 1.000 Hz comb-filter locker + continuous tick-rate tracker (analyzer thread only)
+    // Sub-pixel aligner + 1.000 Hz comb-filter locker (analyzer thread only)
     private val aligner = SubPixelFrameAligner(TRACK_W, TRACK_H)
     private val cadenceLocker = OneHzCadenceLocker(TRACK_W, TRACK_H)
-    private val tickRateTracker = TickRateTracker(TRACK_W, TRACK_H)
-    private val captureModeRef = AtomicReference(CaptureMode.SINGLE_SHOT_MEASURE)
-    private val historicalDriftRef = AtomicReference<Double?>(null)
-    private val pendingTickReset = AtomicBoolean(false)
     private val rawFrameBuf = ByteArray(TRACK_W * TRACK_H)
     private val alignedFrameBuf = ByteArray(TRACK_W * TRACK_H)
     private var consecutiveAlignLost = 0
@@ -391,29 +386,6 @@ class Camera2WatchController(
         }
     }
 
-    fun setCaptureMode(mode: CaptureMode) {
-        captureModeRef.set(mode)
-    }
-
-    fun setHistoricalDriftSecPerDay(driftSecPerDay: Double?) {
-        historicalDriftRef.set(driftSecPerDay)
-    }
-
-    fun resetTickRateExperiment() {
-        pendingTickReset.set(true)
-        backgroundHandler?.post {
-            pendingTickReset.set(false)
-            aligner.clearReference()
-            cadenceLocker.reset()
-            tickRateTracker.reset()
-        } ?: run {
-            pendingTickReset.set(false)
-            aligner.clearReference()
-            cadenceLocker.reset()
-            tickRateTracker.reset()
-        }
-    }
-
     fun setSensitivity(value: Float) {
         sensitivityRef.set(value.coerceIn(0.15f, 0.95f))
     }
@@ -436,9 +408,6 @@ class Camera2WatchController(
         backgroundHandler?.post {
             aeLocked = false
             resetTrackingState()
-            if (captureModeRef.get() == CaptureMode.CONTINUOUS_TICK_RATE) {
-                tickRateTracker.reset()
-            }
             applyZoomAndTorch(forceRequest = true)
         }
     }
@@ -1192,18 +1161,6 @@ class Camera2WatchController(
         return callbackElapsedMs - 50L
     }
 
-    private fun resolveFrameExposureElapsedPreciseMs(imageTimestampNs: Long, callbackElapsedMs: Long): Double {
-        if (usesRealtimeSensorClock && imageTimestampNs > 0L) {
-            val sensorStartMs = imageTimestampNs / 1_000_000.0
-            val lagMs = callbackElapsedMs.toDouble() - sensorStartMs
-            if (lagMs in 0.0..500.0) {
-                val halfExpMs = lastExposureTimeNs.get() / 2_000_000.0
-                return min(sensorStartMs + halfExpMs, callbackElapsedMs.toDouble())
-            }
-        }
-        return (callbackElapsedMs - 50L).toDouble()
-    }
-
     private fun processCamera2Frame(image: Image) {
         val callbackElapsedMs = SystemClock.elapsedRealtime()
         val nowElapsedMs = resolveFrameExposureElapsedMs(image.timestamp, callbackElapsedMs)
@@ -1330,12 +1287,6 @@ class Camera2WatchController(
                         unlockToContinuousReticleAf()
                     }
 
-                    if (captureModeRef.get() == CaptureMode.CONTINUOUS_TICK_RATE) {
-                        onTickRateUpdate?.invoke(
-                            tickRateTracker.onAlignmentLost(historicalDriftRef.get())
-                        )
-                    }
-
                     onTelemetry(
                         OpticalLiveTelemetry(
                             phase = DetectorPhase.SCANNING,
@@ -1358,52 +1309,6 @@ class Camera2WatchController(
         }
 
         val sharpness = aligner.computeSharpness(frameForLocker, TRACK_W, TRACK_H)
-
-        if (captureModeRef.get() == CaptureMode.CONTINUOUS_TICK_RATE) {
-            if (pendingTickReset.getAndSet(false)) {
-                tickRateTracker.reset()
-            }
-            val preciseElapsedMs = resolveFrameExposureElapsedPreciseMs(image.timestamp, callbackElapsedMs)
-            val tickSnap = tickRateTracker.pushAlignedFrame(
-                timestampMs = preciseElapsedMs,
-                alignedLuma = frameForLocker,
-                alignmentMad = alignMad,
-                sharpnessScore = sharpness,
-                sensitivity = sensitivityRef.get(),
-                lowContrastMode = lowContrastMode,
-                historicalDriftSecPerDay = historicalDriftRef.get()
-            )
-            onTickRateUpdate?.invoke(tickSnap)
-            val mappedPhase = when (tickSnap.phase) {
-                TickRatePhase.ACQUIRING_LOCK ->
-                    if (tickSnap.lockProgressTicks >= 2 && tickSnap.detectedSecondsRoi != null) {
-                        DetectorPhase.CADENCE_LOCKING
-                    } else {
-                        DetectorPhase.SCANNING
-                    }
-                TickRatePhase.TRACKING -> DetectorPhase.WATCHING
-                TickRatePhase.PAUSED -> DetectorPhase.PAUSED
-            }
-            updateAeLock(tickSnap.phase == TickRatePhase.TRACKING || mappedPhase == DetectorPhase.CADENCE_LOCKING)
-            onTelemetry(
-                OpticalLiveTelemetry(
-                    phase = mappedPhase,
-                    secondsDelta = 0f,
-                    anchorMotion = alignMad,
-                    threshold = thresholdDisplay,
-                    isSteady = true,
-                    livePreviewDigits = "",
-                    ticksLocked = tickSnap.lockProgressTicks,
-                    stabilizationLabel = stabLabel,
-                    focusStatus = focusStatusRef.get(),
-                    detectedSecondsRoi = tickSnap.detectedSecondsRoi,
-                    hasMacroLens = hasMacro,
-                    isMacroActive = macroActive,
-                    supportsTorchStrength = hasTorchStrength
-                )
-            )
-            return
-        }
 
         val status = cadenceLocker.pushAlignedFrame(
             timestampMs = nowElapsedMs,
