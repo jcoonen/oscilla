@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">Oscilla</string>
+
+    <!-- Navigation -->
+    <string name="nav_measure">Measure</string>
+    <string name="nav_graph">Drift Graph</string>
+    <string name="nav_watches">Watches</string>
+
+    <!-- Atomic Clock -->
+    <string name="atomic_time_label">ATOMIC TIME</string>
+    <string name="atomic_syncing">Syncing atomic time…</string>
+    <string name="atomic_sync_retry">Resync NTP</string>
+    <string name="atomic_synced_fmt">Synced via %1$s (±%2$d ms)</string>
+    <string name="atomic_fallback_device">Device clock (tap to sync NTP)</string>
+
+    <!-- Measure Screen -->
+    <string name="measure_camera_permission_title">Watch Camera</string>
+    <string name="measure_camera_permission_body">Point your camera at your digital watch. Oscilla automatically locks onto the 1-second tick and reads the display on-device — no button tap needed.</string>
+    <string name="measure_grant_camera">Enable Camera</string>
+    <string name="measure_no_watches_title">Add Your First Watch</string>
+    <string name="measure_no_watches_body">Register at least one digital watch in your vault before recording accuracy measurements.</string>
+    <string name="measure_add_watch_cta">Add Watch</string>
+    <string name="measure_save_measurement">Save Measurement</string>
+    <string name="measure_discard">Discard</string>
+    <string name="measure_sensitivity">Detection Sensitivity</string>
+    <string name="measure_zoom">Zoom</string>
+    <string name="measure_torch_desc">Toggle camera flashlight</string>
+    <string name="measure_pause_desc">Pause or resume automatic detection</string>
+    <string name="measure_reticle_hint">Frame watch in box · Tap to focus</string>
+
+    <!-- Drift Graph & CSV -->
+    <string name="graph_title">Accuracy &amp; Drift</string>
+    <string name="graph_share_image">Share Graph</string>
+    <string name="graph_save_image_device">Save Graph PNG…</string>
+    <string name="graph_share_image_chooser">Share Drift Graph</string>
+    <string name="graph_csv_menu">CSV</string>
+    <string name="graph_import_csv">Import CSV…</string>
+    <string name="graph_export_csv">Export CSV</string>
+    <string name="graph_save_csv_device">Save CSV File…</string>
+    <string name="graph_share_csv">Share CSV</string>
+    <string name="graph_empty_title">No Drift Measurements Yet</string>
+    <string name="graph_empty_body">Tap Measure on a watch in Watch Vault to capture your first automatic atomic comparison. Your multi-watch drift chart will appear here.</string>
+    <string name="graph_atomic_zero">0.000s Atomic</string>
+
+    <!-- Watches -->
+    <string name="watches_title">Watch Vault</string>
+    <string name="watches_add_fab">Add Watch</string>
+    <string name="watches_import_csv">Import CSV</string>
+    <string name="watches_reorder_title">Reorder Watches</string>
+    <string name="watches_reorder_hint">Drag handles or use arrows, then save</string>
+    <string name="watches_reorder_confirm">Save Order</string>
+    <string name="watches_reorder_drag_desc">Drag to reorder</string>
+    <string name="watches_reorder_move_up">Move watch up</string>
+    <string name="watches_reorder_move_down">Move watch down</string>
+    <string name="watches_empty_title">Your Watch Vault is Empty</string>
+    <string name="watches_empty_body">Add your digital watches to track their accuracy and drift over time.</string>
+    <string name="watches_pick_photo">Choose Photo</string>
+    <string name="watches_delete_confirm_title">Delete Watch?</string>
+    <string name="watches_delete_confirm_body">This will permanently remove this watch and all of its recorded accuracy measurements.</string>
+
+    <!-- Common -->
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_back">Navigate back</string>
+
+    <!-- Settings & About -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_data_backup">Data &amp; Backup</string>
+    <string name="settings_about_title">About Oscilla</string>
+    <string name="settings_privacy_policy_title">Privacy Policy</string>
+    <string name="settings_privacy_policy_url">https://www.jeffcoonen.com/oscilla/privacy</string>
+    <string name="settings_support_email_title">Contact Support</string>
+    <string name="settings_support_email">jeff@jeffcoonen.com</string>
+
+    <!-- Watch Reset / Baseline Run -->
+    <string name="watch_reset_action">Log Watch Reset</string>
+    <string name="watch_reset_confirm_title">Mark Watch as Reset?</string>
+    <string name="watch_reset_confirm_body">The next measurement you save for this watch will start a new drift run so the time jump does not skew your accuracy rate. Your earlier measurements stay intact.</string>
+    <string name="watch_reset_pending_banner">Watch reset marked \u2014 next measurement starts a new run</string>
+    <string name="watch_reset_undo">Undo</string>
+    <string name="measure_reset_toggle_label">Watch was reset since last reading</string>
+    <string name="measure_reset_toggle_hint">Starts a new drift run so the time jump won\u2019t skew your rate</string>
+</resources>

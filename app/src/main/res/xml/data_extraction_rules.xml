@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="oscilla_local.db" />
+        <include domain="file" path="watch_faces" />
+        <include domain="sharedpref" path="oscilla_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="oscilla_local.db" />
+        <include domain="file" path="watch_faces" />
+        <include domain="sharedpref" path="oscilla_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

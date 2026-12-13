@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="database" path="oscilla_local.db" />
+    <include domain="file" path="watch_faces" />
+    <include domain="sharedpref" path="oscilla_prefs.xml" />
+</full-backup-content>

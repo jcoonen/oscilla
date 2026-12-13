@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="oscilla_chassis_bg">#FFECEFF2</color>
+    <color name="oscilla_ink">#FF161B20</color>
+    <color name="oscilla_blue">#FF1B5599</color>
+</resources>
