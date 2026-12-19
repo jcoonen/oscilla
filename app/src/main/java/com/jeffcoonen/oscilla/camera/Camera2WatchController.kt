@@ -284,6 +284,12 @@ class Camera2WatchController(
     private var liveOcrFrameCounter = 0
     private var lastLiveDigits = ""
     private var lastLoggedPhase: DetectorPhase? = null
+    private var lastCadenceDiagLogMs = 0L
+    private var lastTelemetryEmitMs = 0L
+    private var lastEmittedPhase: DetectorPhase? = null
+    private var lastEmittedRoi: OneHzCadenceLocker.NormalizedRoi? = null
+    private var lastEmittedFocus: FocusStatus? = null
+    private var lastEmittedMacro: Boolean? = null
 
     companion object {
         // Screen-space reticle coordinates shared identically with MeasureScreen's OpticalReticleOverlay
@@ -607,7 +613,32 @@ class Camera2WatchController(
         alignLostSinceMs = 0L
         lastLiveDigits = ""
         liveOcrFrameCounter = 0
+        lastCadenceDiagLogMs = 0L
+        lastTelemetryEmitMs = 0L
+        lastEmittedPhase = null
+        lastEmittedRoi = null
+        lastEmittedFocus = null
+        lastEmittedMacro = null
         updateAeLock(false)
+    }
+
+    private fun emitTelemetry(
+        nowMs: Long,
+        telemetry: OpticalLiveTelemetry,
+        force: Boolean = false
+    ) {
+        val stateChanged = force ||
+            telemetry.phase != lastEmittedPhase ||
+            telemetry.detectedSecondsRoi != lastEmittedRoi ||
+            telemetry.focusStatus != lastEmittedFocus ||
+            telemetry.isMacroActive != lastEmittedMacro
+        if (!stateChanged && nowMs - lastTelemetryEmitMs < 50L) return
+        lastTelemetryEmitMs = nowMs
+        lastEmittedPhase = telemetry.phase
+        lastEmittedRoi = telemetry.detectedSecondsRoi
+        lastEmittedFocus = telemetry.focusStatus
+        lastEmittedMacro = telemetry.isMacroActive
+        onTelemetry(telemetry)
     }
 
     private fun isPreviewStabActive(): Boolean {
@@ -1165,12 +1196,14 @@ class Camera2WatchController(
         val callbackElapsedMs = SystemClock.elapsedRealtime()
         val nowElapsedMs = resolveFrameExposureElapsedMs(image.timestamp, callbackElapsedMs)
         val stabLabel = currentStabilizationLabel()
-        val lowContrastMode = (forceInvertLcdRef.get() == true)
+        val sens = sensitivityRef.get()
+        val forcedInvert = forceInvertLcdRef.get()
+        val lowContrastMode = (forcedInvert == true) || (forcedInvert == null && sens >= 0.80f)
         val hasMacro = macroPhysicalCameraIds.isNotEmpty()
         val macroActive = (activePhysicalCameraId != null)
         val hasTorchStrength = (torchStrengthMaxLevel > 1)
-        val baseThreshold = 0.028f + (1f - sensitivityRef.get()) * 0.050f
-        val thresholdDisplay = if (lowContrastMode) baseThreshold * 0.65f else baseThreshold
+        val baseThreshold = 0.026f + (1f - sens) * 0.048f
+        val thresholdDisplay = if (lowContrastMode) baseThreshold * 0.62f else baseThreshold
 
         if (paused.get()) {
             onTelemetry(
@@ -1234,6 +1267,7 @@ class Camera2WatchController(
 
         val frameForLocker: ByteArray
         val alignMad: Float
+        var lastAlign: SubPixelFrameAligner.AlignmentResult? = null
 
         if (!stabilizationEnabledRef.get()) {
             frameForLocker = rawFrameBuf
@@ -1249,6 +1283,7 @@ class Camera2WatchController(
             } else {
                 val align = aligner.align(rawFrameBuf)
                 if (align.valid) {
+                    lastAlign = align
                     consecutiveAlignLost = 0
                     alignLostSinceMs = 0L
                     aligner.warpToReference(rawFrameBuf, align, alignedFrameBuf)
@@ -1272,7 +1307,8 @@ class Camera2WatchController(
                         OpticalDiagnosticsLog.record(
                             "ALIGN",
                             "Re-anchoring keyframe after ${consecutiveAlignLost} lost frames " +
-                                "(mad=${(align.residualMad * 1000).toInt()} conf=${String.format(Locale.US, "%.1f", align.peakConfidence)})"
+                                "(mad=${(align.residualMad * 1000).toInt()} conf=${String.format(Locale.US, "%.1f", align.peakConfidence)} " +
+                                "scale=${String.format(Locale.US, "%+.2f%%", align.dscale * 100f)})"
                         )
                         aligner.setReference(rawFrameBuf)
                         cadenceLocker.reset()
@@ -1287,8 +1323,9 @@ class Camera2WatchController(
                         unlockToContinuousReticleAf()
                     }
 
-                    onTelemetry(
-                        OpticalLiveTelemetry(
+                    emitTelemetry(
+                        nowMs = callbackElapsedMs,
+                        telemetry = OpticalLiveTelemetry(
                             phase = DetectorPhase.SCANNING,
                             secondsDelta = 0f,
                             anchorMotion = align.residualMad,
@@ -1315,9 +1352,22 @@ class Camera2WatchController(
             alignedLuma = frameForLocker,
             alignmentMad = alignMad,
             sharpnessScore = sharpness,
-            sensitivity = sensitivityRef.get(),
-            lowContrastMode = lowContrastMode
+            sensitivity = sens,
+            lowContrastMode = lowContrastMode,
+            alignment = lastAlign
         )
+
+        val diag = status.diagnosticSummary
+        if (status.lockResult == null &&
+            diag != null &&
+            callbackElapsedMs - lastCadenceDiagLogMs >= 1000L
+        ) {
+            lastCadenceDiagLogMs = callbackElapsedMs
+            OpticalDiagnosticsLog.record(
+                "CADENCE",
+                "$diag mad=${(alignMad * 1000).toInt()} lowC=$lowContrastMode"
+            )
+        }
 
         // Purely cosmetic HUD preview (~2-4 Hz), never gates cadence lock!
         liveOcrFrameCounter++
@@ -1353,8 +1403,9 @@ class Camera2WatchController(
             lastLoggedPhase = phase
         }
 
-        onTelemetry(
-            OpticalLiveTelemetry(
+        emitTelemetry(
+            nowMs = callbackElapsedMs,
+            telemetry = OpticalLiveTelemetry(
                 phase = phase,
                 secondsDelta = status.liveSecondsDelta,
                 anchorMotion = alignMad,
@@ -1369,7 +1420,8 @@ class Camera2WatchController(
                 hasMacroLens = hasMacro,
                 isMacroActive = macroActive,
                 supportsTorchStrength = hasTorchStrength
-            )
+            ),
+            force = (lockResult != null)
         )
 
         if (lockResult != null) {

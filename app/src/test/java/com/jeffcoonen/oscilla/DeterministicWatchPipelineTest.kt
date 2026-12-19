@@ -354,6 +354,111 @@ class DeterministicWatchPipelineTest {
         assertEquals(15, res.seconds)
     }
 
+    @Test
+    fun oneHzCadenceLocker_locksLowContrastInvertedLcdUnderSweepingGlareAndScaleBreathing() {
+        val style = FontStyle(shear = 0.08f, strokeThickness = 5, inverted = true, smallSeconds = true)
+        val truePhaseMs = 370L
+
+        for ((lowContrast, contrastSpan) in listOf(false to 56f, true to 34f)) {
+            val aligner = SubPixelFrameAligner(width, height)
+            val locker = OneHzCadenceLocker(width, height)
+            val alignedBuf = ByteArray(width * height)
+            var lockResult: OneHzCadenceLocker.PhaseLockResult? = null
+            val rawSpanScale = contrastSpan / (228f - 24f)
+
+            var t = 1000L
+            var step = 0
+            while (t <= 5600L) {
+                val baseFrame = renderWatchAtTime(
+                    tMs = t,
+                    truePhaseMs = truePhaseMs,
+                    baseMinutes = 20,
+                    baseSeconds = 11,
+                    style = style,
+                    lcdRampMs = 95f,
+                    colonMode = ColonMode.BLINK_2HZ
+                )
+                // Remap pixel contrast down to a faint inverted LCD while preserving black/white polarity
+                for (i in baseFrame.indices) {
+                    val px = baseFrame[i].toInt() and 0xFF
+                    baseFrame[i] = (46f + (px - 24) * rawSpanScale).roundToInt().coerceIn(0, 255).toByte()
+                }
+                // High-contrast outer bezel marks for optical tracking + sweeping clipped left-bezel glare
+                for (x in 6 until width - 6) {
+                    baseFrame[6 * width + x] = 225.toByte()
+                    baseFrame[7 * width + x] = 225.toByte()
+                    baseFrame[(height - 7) * width + x] = 225.toByte()
+                    baseFrame[(height - 8) * width + x] = 225.toByte()
+                }
+                val glareSweep = 0.5f + 0.5f * sin(2.0 * PI * (step / 23.0)).toFloat()
+                val glareLuma = (228 + (glareSweep * 27f).roundToInt()).coerceIn(0, 255)
+                val gx0 = 10 + (glareSweep * 12f).roundToInt()
+                drawRect(baseFrame, gx0, 14, gx0 + 26, 112, glareLuma)
+
+                // Inject sweeping illumination gradient across LCD + ±2.5% Z-scale breathing + ±6 px tremor
+                val sec = t / 1000.0
+                for (y in 10 until height - 10) {
+                    val row = y * width
+                    for (x in 0 until width) {
+                        val grad = (26.0 * sin(2.0 * PI * (x.toDouble() / width + sec * 0.45))).toInt()
+                        val cur = baseFrame[row + x].toInt() and 0xFF
+                        baseFrame[row + x] = (cur + grad).coerceIn(0, 255).toByte()
+                    }
+                }
+
+                val dx = (5.5 * sin(sec * 2.1)).toFloat()
+                val dy = (3.5 * cos(sec * 1.7)).toFloat()
+                val theta = Math.toRadians(1.2 * sin(sec * 1.3)).toFloat()
+                val scale = 1f + (0.025 * sin(sec * 1.9)).toFloat()
+                val warpedInput = transformScene(baseFrame, dx, dy, theta, lumaOffset = 0f, scale = scale)
+
+                var lastAlign: SubPixelFrameAligner.AlignmentResult? = null
+                if (!aligner.isReady()) {
+                    aligner.setReference(warpedInput)
+                    System.arraycopy(warpedInput, 0, alignedBuf, 0, alignedBuf.size)
+                } else {
+                    val res = aligner.align(warpedInput)
+                    assertTrue(
+                        "Expected zero alignment wipes under glare+scale (lowContrast=$lowContrast t=$t mad=${res.residualMad} conf=${res.peakConfidence})",
+                        res.valid
+                    )
+                    lastAlign = res
+                    aligner.warpToReference(warpedInput, res, alignedBuf)
+                }
+
+                val sharp = aligner.computeSharpness(alignedBuf)
+                val status = locker.pushAlignedFrame(
+                    timestampMs = t,
+                    alignedLuma = alignedBuf,
+                    alignmentMad = 0.015f,
+                    sharpnessScore = sharp,
+                    sensitivity = 0.65f,
+                    lowContrastMode = lowContrast,
+                    alignment = lastAlign
+                )
+                if (status.lockResult != null) {
+                    lockResult = status.lockResult
+                    break
+                }
+                t += 33L
+                step++
+            }
+
+            assertNotNull("Expected 1.000 Hz lock on faint inverted LCD with glare+scale (lowContrast=$lowContrast)", lockResult)
+            val locked = lockResult!!
+            val phaseErrMs = circularDistMs(locked.latestTickOnsetMs % 1000L, truePhaseMs)
+            assertTrue(
+                "Expected phase error < 30ms (lowContrast=$lowContrast), got ${phaseErrMs}ms",
+                phaseErrMs < 30L
+            )
+            assertTrue(
+                "Expected seconds ROI on right half, not hijacked by left bezel glare (left=${locked.secondsRoi.left})",
+                locked.secondsRoi.left >= 0.45f
+            )
+            assertTrue("Expected >= 3 settled seconds, got ${locked.settledSeconds.size}", locked.settledSeconds.size >= 3)
+        }
+    }
+
     private enum class ColonMode { BLINK_2HZ, ALTERNATING_1HZ }
 
     private fun renderWatchAtTime(
@@ -508,18 +613,20 @@ class DeterministicWatchPipelineTest {
         dx: Float,
         dy: Float,
         thetaRad: Float,
-        lumaOffset: Float
+        lumaOffset: Float,
+        scale: Float = 1f
     ): ByteArray {
         val out = ByteArray(width * height)
         val halfW = (width - 1) * 0.5f
         val halfH = (height - 1) * 0.5f
+        val invScale = 1f / scale
         val cosT = cos(thetaRad)
         val sinT = sin(thetaRad)
         // Forward mapping inverse lookup: for output pixel (cx, cy) in curr, find (rx, ry) in ref
         for (cy in 0 until height) {
-            val uy = cy - halfH - dy
+            val uy = (cy - halfH - dy) * invScale
             for (cx in 0 until width) {
-                val ux = cx - halfW - dx
+                val ux = (cx - halfW - dx) * invScale
                 val sx = (ux * cosT + uy * sinT + halfW).coerceIn(0f, width - 1.001f)
                 val sy = (-ux * sinT + uy * cosT + halfH).coerceIn(0f, height - 1.001f)
                 val ix = sx.toInt()
