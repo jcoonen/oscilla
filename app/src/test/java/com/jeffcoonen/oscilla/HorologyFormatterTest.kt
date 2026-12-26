@@ -1,6 +1,7 @@
 package com.jeffcoonen.oscilla
 
 import com.jeffcoonen.oscilla.data.HorologyFormatter
+import com.jeffcoonen.oscilla.data.OffsetSeverity
 import com.jeffcoonen.oscilla.data.Watch
 import com.jeffcoonen.oscilla.data.WatchDriftStats
 import org.junit.Assert.assertEquals
@@ -139,5 +140,31 @@ class HorologyFormatterTest {
         assertEquals(" 6:06:14", evening12.hms)
         assertTrue(evening12.isPm)
         assertEquals("18:06:14", HorologyFormatter.formatAtomicClockParts(utcMs(18, 6, 14), is24Hour = true, timeZone = utc).hms)
+    }
+
+    @Test
+    fun classifyOffsetSeverity_isSymmetricAndUsesAbsoluteDistanceThresholds() {
+        val goodValues = listOf(0L, 150L, -150L, 1_000L, -1_000L)
+        val moderateValues = listOf(1_001L, -1_001L, 5_000L, -5_000L, 10_000L, -10_000L)
+        val largeValues = listOf(10_001L, -10_001L, 60_000L, -60_000L, Long.MIN_VALUE, Long.MAX_VALUE)
+
+        goodValues.forEach {
+            assertEquals("Expected GOOD for $it", OffsetSeverity.GOOD, HorologyFormatter.classifyOffsetSeverity(it))
+        }
+        moderateValues.forEach {
+            assertEquals("Expected MODERATE for $it", OffsetSeverity.MODERATE, HorologyFormatter.classifyOffsetSeverity(it))
+        }
+        largeValues.forEach {
+            assertEquals("Expected LARGE for $it", OffsetSeverity.LARGE, HorologyFormatter.classifyOffsetSeverity(it))
+        }
+
+        val symmetricPairs = listOf(150L, 500L, 1_000L, 1_001L, 5_000L, 10_000L, 10_001L, 60_000L)
+        symmetricPairs.forEach { magnitude ->
+            assertEquals(
+                "Severity should match for +$magnitude and -$magnitude",
+                HorologyFormatter.classifyOffsetSeverity(magnitude),
+                HorologyFormatter.classifyOffsetSeverity(-magnitude)
+            )
+        }
     }
 }

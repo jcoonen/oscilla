@@ -206,12 +206,30 @@ data class AtomicClockDisplayParts(
     val isPm: Boolean
 )
 
+enum class OffsetSeverity {
+    GOOD,
+    MODERATE,
+    LARGE
+}
+
 object HorologyFormatter {
+    const val OFFSET_GOOD_THRESHOLD_MS: Long = 1_000L
+    const val OFFSET_MODERATE_THRESHOLD_MS: Long = 10_000L
+
     private val HMS_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
     private val SHORT_DATE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US)
     private val AXIS_HOUR_MIN_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
     private val AXIS_MONTH_DAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
     private val AXIS_MONTH_YEAR_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM yy", Locale.US)
+
+    fun classifyOffsetSeverity(offsetMs: Long): OffsetSeverity {
+        val magnitude = if (offsetMs == Long.MIN_VALUE) Long.MAX_VALUE else abs(offsetMs)
+        return when {
+            magnitude <= OFFSET_GOOD_THRESHOLD_MS -> OffsetSeverity.GOOD
+            magnitude <= OFFSET_MODERATE_THRESHOLD_MS -> OffsetSeverity.MODERATE
+            else -> OffsetSeverity.LARGE
+        }
+    }
 
     fun formatOffsetSeconds(offsetMs: Long, decimals: Int = 3): String {
         val sec = offsetMs / 1000.0

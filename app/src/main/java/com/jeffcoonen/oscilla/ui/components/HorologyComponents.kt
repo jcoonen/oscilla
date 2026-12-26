@@ -75,6 +75,7 @@ import com.jeffcoonen.oscilla.data.AtomicSyncSnapshot
 import com.jeffcoonen.oscilla.data.HorologyAnalytics
 import com.jeffcoonen.oscilla.data.HorologyFormatter
 import com.jeffcoonen.oscilla.data.Measurement
+import com.jeffcoonen.oscilla.data.OffsetSeverity
 import com.jeffcoonen.oscilla.data.Watch
 import com.jeffcoonen.oscilla.data.WatchImageStore
 import com.jeffcoonen.oscilla.ui.theme.MonoFontFamily
@@ -376,10 +377,10 @@ fun OffsetBadge(
     showVerdict: Boolean = true
 ) {
     val colors = OscillaTheme.colors
-    val accent = when {
-        abs(offsetMs) <= 150L -> colors.signalGreen
-        offsetMs > 0L -> colors.signalAmber
-        else -> colors.bezelRed
+    val accent = when (HorologyFormatter.classifyOffsetSeverity(offsetMs)) {
+        OffsetSeverity.GOOD -> colors.signalGreen
+        OffsetSeverity.MODERATE -> colors.signalAmber
+        OffsetSeverity.LARGE -> colors.bezelRed
     }
     val text = buildString {
         append(HorologyFormatter.formatOffsetSeconds(offsetMs))
