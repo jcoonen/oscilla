@@ -116,6 +116,8 @@ import com.jeffcoonen.oscilla.camera.OpticalDiagnosticsLog
 import com.jeffcoonen.oscilla.camera.OpticalLiveTelemetry
 import com.jeffcoonen.oscilla.data.AtomicSyncSnapshot
 import com.jeffcoonen.oscilla.data.HorologyFormatter
+import com.jeffcoonen.oscilla.data.LcdPolarityOption
+import com.jeffcoonen.oscilla.data.WatchCaptureSettings
 import com.jeffcoonen.oscilla.ui.components.OffsetBadge
 import com.jeffcoonen.oscilla.ui.theme.MonoFontFamily
 import com.jeffcoonen.oscilla.ui.theme.OscillaTheme
@@ -123,12 +125,6 @@ import com.jeffcoonen.oscilla.ui.theme.parseWatchColor
 import com.jeffcoonen.oscilla.viewmodel.OscillaViewModel
 import com.jeffcoonen.oscilla.viewmodel.UiState
 import kotlinx.coroutines.flow.StateFlow
-
-private enum class LcdPolarityOption(val label: String, val forceInvert: Boolean?) {
-    AUTO("Auto", null),
-    LIGHT("Light", false),
-    DARK("Dark", true)
-}
 
 private data class SavedMeasurementSummary(
     val watchId: String,
@@ -180,12 +176,35 @@ fun MeasureScreen(
     var pausedAfterMeasurement by remember { mutableStateOf(false) }
     var sessionSavedSummary by remember { mutableStateOf<SavedMeasurementSummary?>(null) }
     var torchEnabled by remember { mutableStateOf(false) }
-    var torchStrength by remember { mutableFloatStateOf(0.25f) }
-    var stabilizationEnabled by remember { mutableStateOf(true) }
-    var zoomLinear by remember { mutableFloatStateOf(0.30f) }
-    var sensitivity by remember { mutableFloatStateOf(0.65f) }
-    var lcdPolarity by remember { mutableStateOf(LcdPolarityOption.AUTO) }
+    val initialCaptureSettings = remember(activeWatchId) {
+        viewModel.getWatchCaptureSettings(activeWatchId)
+    }
+    var torchStrength by remember { mutableFloatStateOf(initialCaptureSettings.torchStrength) }
+    var stabilizationEnabled by remember { mutableStateOf(initialCaptureSettings.stabilizationEnabled) }
+    var zoomLinear by remember { mutableFloatStateOf(initialCaptureSettings.zoomLinear) }
+    var sensitivity by remember { mutableFloatStateOf(initialCaptureSettings.sensitivity) }
+    var lcdPolarity by remember { mutableStateOf(initialCaptureSettings.lcdPolarity) }
     var cameraError by remember { mutableStateOf<String?>(null) }
+
+    fun persistCaptureSettings(
+        targetWatchId: String? = activeWatchId,
+        zoom: Float = zoomLinear,
+        sens: Float = sensitivity,
+        polarity: LcdPolarityOption = lcdPolarity,
+        stabilization: Boolean = stabilizationEnabled,
+        torchStr: Float = torchStrength
+    ) {
+        viewModel.saveWatchCaptureSettings(
+            watchId = targetWatchId,
+            settings = WatchCaptureSettings(
+                zoomLinear = zoom,
+                sensitivity = sens,
+                lcdPolarity = polarity,
+                stabilizationEnabled = stabilization,
+                torchStrength = torchStr
+            )
+        )
+    }
 
     var liveTelemetry by remember {
         mutableStateOf(
@@ -249,6 +268,12 @@ fun MeasureScreen(
         if (activeWatchId != null) {
             viewModel.selectMeasureWatch(activeWatchId)
         }
+        val savedSettings = viewModel.getWatchCaptureSettings(activeWatchId)
+        zoomLinear = savedSettings.zoomLinear
+        sensitivity = savedSettings.sensitivity
+        lcdPolarity = savedSettings.lcdPolarity
+        stabilizationEnabled = savedSettings.stabilizationEnabled
+        torchStrength = savedSettings.torchStrength
         pausedAfterMeasurement = false
         isPaused = false
         sessionSavedSummary = null
@@ -1220,6 +1245,14 @@ fun MeasureScreen(
 
                 // Compact Camera Controls (Zoom always visible, secondary options expandable)
                 var showMoreOptions by remember { mutableStateOf(false) }
+                val currentCaptureSettings = WatchCaptureSettings(
+                    zoomLinear = zoomLinear,
+                    sensitivity = sensitivity,
+                    lcdPolarity = lcdPolarity,
+                    stabilizationEnabled = stabilizationEnabled,
+                    torchStrength = torchStrength
+                )
+                val moreOptionsSummary = currentCaptureSettings.moreOptionsSummary()
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1251,7 +1284,8 @@ fun MeasureScreen(
                             Slider(
                                 value = zoomLinear,
                                 onValueChange = { zoomLinear = it },
-                                valueRange = 0f..1f,
+                                onValueChangeFinished = { persistCaptureSettings() },
+                                valueRange = WatchCaptureSettings.MIN_ZOOM_LINEAR..WatchCaptureSettings.MAX_ZOOM_LINEAR,
                                 modifier = Modifier.testTag("measure_zoom_slider")
                             )
                         }
@@ -1281,7 +1315,8 @@ fun MeasureScreen(
                                 Slider(
                                     value = torchStrength,
                                     onValueChange = { torchStrength = it },
-                                    valueRange = 0.05f..1.0f,
+                                    onValueChangeFinished = { persistCaptureSettings() },
+                                    valueRange = WatchCaptureSettings.MIN_TORCH_STRENGTH..WatchCaptureSettings.MAX_TORCH_STRENGTH,
                                     modifier = Modifier.testTag("measure_torch_strength_slider")
                                 )
                             }
@@ -1304,11 +1339,26 @@ fun MeasureScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Icon(
-                                imageVector = if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (showMoreOptions) "Collapse options" else "Expand options",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (moreOptionsSummary != null) {
+                                    Text(
+                                        text = moreOptionsSummary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("measure_more_options_summary")
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = if (showMoreOptions) "Collapse options" else "Expand options",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
 
                         AnimatedVisibility(
@@ -1328,7 +1378,10 @@ fun MeasureScreen(
                                         LcdPolarityOption.entries.forEach { option ->
                                             FilterChip(
                                                 selected = lcdPolarity == option,
-                                                onClick = { lcdPolarity = option },
+                                                onClick = {
+                                                    lcdPolarity = option
+                                                    persistCaptureSettings(polarity = option)
+                                                },
                                                 shape = RoundedCornerShape(8.dp),
                                                 label = {
                                                     Text(
@@ -1374,7 +1427,10 @@ fun MeasureScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Switch(
                                         checked = stabilizationEnabled,
-                                        onCheckedChange = { stabilizationEnabled = it },
+                                        onCheckedChange = {
+                                            stabilizationEnabled = it
+                                            persistCaptureSettings(stabilization = it)
+                                        },
                                         modifier = Modifier.testTag("measure_stabilization_switch")
                                     )
                                 }
@@ -1402,7 +1458,8 @@ fun MeasureScreen(
                                     Slider(
                                         value = sensitivity,
                                         onValueChange = { sensitivity = it },
-                                        valueRange = 0.2f..0.95f,
+                                        onValueChangeFinished = { persistCaptureSettings() },
+                                        valueRange = WatchCaptureSettings.MIN_SENSITIVITY..WatchCaptureSettings.MAX_SENSITIVITY,
                                         modifier = Modifier.testTag("measure_sensitivity_slider")
                                     )
                                     Row(
@@ -1419,6 +1476,37 @@ fun MeasureScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                    }
+                                }
+
+                                if (!currentCaptureSettings.isDefault()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                val defaults = WatchCaptureSettings.DEFAULT
+                                                zoomLinear = defaults.zoomLinear
+                                                sensitivity = defaults.sensitivity
+                                                lcdPolarity = defaults.lcdPolarity
+                                                stabilizationEnabled = defaults.stabilizationEnabled
+                                                torchStrength = defaults.torchStrength
+                                                persistCaptureSettings(
+                                                    zoom = defaults.zoomLinear,
+                                                    sens = defaults.sensitivity,
+                                                    polarity = defaults.lcdPolarity,
+                                                    stabilization = defaults.stabilizationEnabled,
+                                                    torchStr = defaults.torchStrength
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("measure_reset_watch_defaults_btn")
+                                        ) {
+                                            Text(
+                                                text = "Reset watch defaults",
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        }
                                     }
                                 }
 
@@ -1476,6 +1564,7 @@ fun MeasureScreen(
             onResetBaselineChange = { isReset -> viewModel.setDraftResetBaseline(isReset) },
             onSave = {
                 val snapshotDraft = draft
+                persistCaptureSettings(targetWatchId = snapshotDraft.watchId)
                 val summaryWatch = watches.firstOrNull { it.id == snapshotDraft.watchId } ?: activeWatch
                 sessionSavedSummary = SavedMeasurementSummary(
                     watchId = snapshotDraft.watchId,

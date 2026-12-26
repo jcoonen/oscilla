@@ -26,6 +26,8 @@ import com.jeffcoonen.oscilla.data.OscillaRepository
 import com.jeffcoonen.oscilla.data.ThemeMode
 import com.jeffcoonen.oscilla.data.ThemePreferences
 import com.jeffcoonen.oscilla.data.Watch
+import com.jeffcoonen.oscilla.data.WatchCapturePreferences
+import com.jeffcoonen.oscilla.data.WatchCaptureSettings
 import com.jeffcoonen.oscilla.data.WatchDriftStats
 import com.jeffcoonen.oscilla.data.WatchImageStore
 import kotlinx.coroutines.CancellationException
@@ -126,7 +128,8 @@ class OscillaViewModel(
     private val repository: OscillaRepository,
     private val atomicTimeProvider: AtomicTimeProvider,
     val watchImageStore: WatchImageStore,
-    private val themePreferences: ThemePreferences? = null
+    private val themePreferences: ThemePreferences? = null,
+    private val capturePreferences: WatchCapturePreferences? = null
 ) : ViewModel() {
 
     val watchesState: StateFlow<UiState<List<Watch>>> = repository.observeWatches()
@@ -310,6 +313,16 @@ class OscillaViewModel(
     fun setThemeMode(mode: ThemeMode) {
         themePreferences?.setThemeMode(mode)
         _themeMode.value = mode
+    }
+
+    fun getWatchCaptureSettings(watchId: String?): WatchCaptureSettings {
+        if (watchId.isNullOrBlank()) return WatchCaptureSettings.DEFAULT
+        return capturePreferences?.getSettings(watchId) ?: WatchCaptureSettings.DEFAULT
+    }
+
+    fun saveWatchCaptureSettings(watchId: String?, settings: WatchCaptureSettings) {
+        if (watchId.isNullOrBlank()) return
+        capturePreferences?.setSettings(watchId, settings)
     }
 
     fun consumeSnackbar() {
@@ -693,6 +706,7 @@ class OscillaViewModel(
             val res = repository.deleteWatch(watchId)
             res.onSuccess {
                 watchImageStore.deleteLocal(watchId)
+                capturePreferences?.clearSettings(watchId)
                 _snackbarMessage.value = "Watch and its measurements removed"
                 onDeleted()
             }.onFailure { err ->
@@ -751,7 +765,8 @@ class OscillaViewModel(
                     repository = OscillaRepository(dao),
                     atomicTimeProvider = AtomicTimeProvider(),
                     watchImageStore = WatchImageStore(app),
-                    themePreferences = ThemePreferences(app)
+                    themePreferences = ThemePreferences(app),
+                    capturePreferences = WatchCapturePreferences(app)
                 )
             }
         }
