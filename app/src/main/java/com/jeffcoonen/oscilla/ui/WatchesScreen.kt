@@ -129,6 +129,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val VAULT_HEADER_ITEM_COUNT = 2
+
+internal fun resolveVaultScrollTargetIndex(
+    watchIds: List<String>,
+    targetWatchId: String?,
+    headerItemCount: Int = VAULT_HEADER_ITEM_COUNT
+): Int? {
+    if (targetWatchId == null) return null
+    val watchIndex = watchIds.indexOf(targetWatchId)
+    if (watchIndex < 0) return null
+    return if (watchIndex == 0) 0 else headerItemCount + watchIndex
+}
+
 private enum class WatchesSubView {
     VAULT,
     DETAIL,
@@ -306,12 +319,12 @@ fun WatchesScreen(
                     .fillMaxSize()
                     .widthIn(max = 720.dp)
                     .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
                     LiveAtomicClockBannerItem(
-                        viewModel = viewModel,
-                        modifier = Modifier.padding(top = 12.dp)
+                        viewModel = viewModel
                     )
                 }
 
@@ -481,8 +494,6 @@ fun WatchesScreen(
                         }
                     }
                 }
-
-                item { Spacer(modifier = Modifier.height(84.dp)) }
             }
 
             FloatingActionButton(

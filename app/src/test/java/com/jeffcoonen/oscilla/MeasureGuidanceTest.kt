@@ -6,6 +6,8 @@ import com.jeffcoonen.oscilla.camera.OpticalLiveTelemetry
 import com.jeffcoonen.oscilla.data.Watch
 import com.jeffcoonen.oscilla.ui.GuidanceTone
 import com.jeffcoonen.oscilla.ui.MeasureGuidance
+import com.jeffcoonen.oscilla.ui.VAULT_HEADER_ITEM_COUNT
+import com.jeffcoonen.oscilla.ui.resolveVaultScrollTargetIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -303,5 +305,18 @@ class MeasureGuidanceTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun resolveVaultScrollTargetIndex_mapsFirstWatchToTopAndLaterWatchesPastHeader() {
+        val watchIds = listOf("w1", "w2", "w3", "w4")
+
+        assertNull(resolveVaultScrollTargetIndex(watchIds, null))
+        assertNull(resolveVaultScrollTargetIndex(watchIds, "missing"))
+        assertNull(resolveVaultScrollTargetIndex(emptyList(), "w1"))
+
+        assertEquals(0, resolveVaultScrollTargetIndex(watchIds, "w1"))
+        assertEquals(VAULT_HEADER_ITEM_COUNT + 1, resolveVaultScrollTargetIndex(watchIds, "w2"))
+        assertEquals(VAULT_HEADER_ITEM_COUNT + 3, resolveVaultScrollTargetIndex(watchIds, "w4"))
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -68,6 +69,7 @@ import com.jeffcoonen.oscilla.ui.theme.OscillaTheme
 import com.jeffcoonen.oscilla.ui.theme.WatchSeriesPalette
 import com.jeffcoonen.oscilla.viewmodel.OscillaViewModel
 import com.jeffcoonen.oscilla.viewmodel.UiState
+import kotlinx.coroutines.launch
 
 private enum class OscillaTab(
     val routeId: String,
@@ -100,11 +102,13 @@ fun OscillaRoot(
     var measureWatchId by rememberSaveable { mutableStateOf<String?>(null) }
     var measureOpenedFromDetail by rememberSaveable { mutableStateOf(false) }
     var lastMeasureWatchId by rememberSaveable { mutableStateOf<String?>(null) }
+    var vaultEntryWatchId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAddWatchDialog by remember { mutableStateOf(false) }
 
     val watchesListState = rememberLazyListState()
     val graphListState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     BackHandler(
         enabled = !showSettings && measureWatchId == null && detailWatchId == null && selectedTab != OscillaTab.WATCHES
@@ -119,6 +123,21 @@ fun OscillaRoot(
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSavingMutation.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    fun scrollVaultToWatchIfChanged(returningWatchId: String?) {
+        if (returningWatchId != null && returningWatchId != vaultEntryWatchId) {
+            val targetIndex = resolveVaultScrollTargetIndex(
+                watchIds = stats.map { it.watch.id },
+                targetWatchId = returningWatchId
+            )
+            if (targetIndex != null) {
+                coroutineScope.launch {
+                    watchesListState.scrollToItem(targetIndex)
+                }
+            }
+        }
+        vaultEntryWatchId = null
+    }
 
     LaunchedEffect(snackbarMessage) {
         val msg = snackbarMessage
@@ -238,7 +257,11 @@ fun OscillaRoot(
                                     onClick = {
                                         detailOpenedFromGraph = false
                                         if (tab == OscillaTab.WATCHES && selectedTab == OscillaTab.WATCHES) {
+                                            val closingId = detailWatchId
                                             detailWatchId = null
+                                            if (closingId != null) {
+                                                scrollVaultToWatchIfChanged(closingId)
+                                            }
                                         }
                                         selectedTab = tab
                                     },
@@ -285,7 +308,11 @@ fun OscillaRoot(
                                 selected = selected,
                                 onClick = {
                                     if (tab == OscillaTab.WATCHES && selectedTab == OscillaTab.WATCHES) {
+                                        val closingId = detailWatchId
                                         detailWatchId = null
+                                        if (closingId != null) {
+                                            scrollVaultToWatchIfChanged(closingId)
+                                        }
                                     }
                                     selectedTab = tab
                                 },
@@ -349,11 +376,15 @@ fun OscillaRoot(
                                     openedFromDetail = measureOpenedFromDetail,
                                     lastMeasuredLabel = measureLastMeasuredLabel,
                                     onBack = {
+                                        val returningWatchId = activeMeasureWatchId ?: lastMeasureWatchId
                                         if (!measureOpenedFromDetail) {
                                             detailWatchId = null
                                             detailOpenedFromGraph = false
+                                            measureWatchId = null
+                                            scrollVaultToWatchIfChanged(returningWatchId)
+                                        } else {
+                                            measureWatchId = null
                                         }
-                                        measureWatchId = null
                                     },
                                     onOpenWatchDetail = { targetId ->
                                         measureWatchId = null
@@ -383,6 +414,7 @@ fun OscillaRoot(
                                         listState = graphListState,
                                         onWatchClick = { watchId ->
                                             detailOpenedFromGraph = true
+                                            vaultEntryWatchId = null
                                             selectedTab = OscillaTab.WATCHES
                                             detailWatchId = watchId
                                         }
@@ -395,6 +427,7 @@ fun OscillaRoot(
                                             measureOpenedFromDetail = false
                                             detailOpenedFromGraph = false
                                             detailWatchId = null
+                                            vaultEntryWatchId = watchId
                                             measureWatchId = watchId
                                         },
                                         listState = watchesListState,
@@ -403,11 +436,15 @@ fun OscillaRoot(
                                             if (watchId == null && detailOpenedFromGraph) {
                                                 detailOpenedFromGraph = false
                                                 detailWatchId = null
+                                                vaultEntryWatchId = null
                                                 selectedTab = OscillaTab.GRAPH
+                                            } else if (watchId == null) {
+                                                val closingWatchId = detailWatchId
+                                                detailWatchId = null
+                                                scrollVaultToWatchIfChanged(closingWatchId)
                                             } else {
-                                                if (watchId != null) {
-                                                    detailOpenedFromGraph = false
-                                                }
+                                                detailOpenedFromGraph = false
+                                                vaultEntryWatchId = watchId
                                                 detailWatchId = watchId
                                             }
                                         },
@@ -421,6 +458,7 @@ fun OscillaRoot(
                                                 measureOpenedFromDetail = false
                                                 detailOpenedFromGraph = false
                                                 detailWatchId = null
+                                                vaultEntryWatchId = null
                                                 measureWatchId = firstWatch.id
                                             }
                                         }
